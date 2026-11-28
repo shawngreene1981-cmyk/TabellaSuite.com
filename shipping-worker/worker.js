@@ -14,6 +14,7 @@ import { handleOffers } from './offers.js';
 import { handleTrips, auth as adminAuth } from './trips.js';
 import { billingDaily, opsList, opsSetOff } from './billing.js';
 import { handleWaitlist } from './waitlist.js';
+import { handleExpenses } from './expenses.js';
 import { handlePlaces } from './places.js';
 
 const SHIPPO = 'https://api.goshippo.com';
@@ -53,6 +54,9 @@ export default {
         return json({ error: 'Not found' }, 404, cors);
       } catch (e) { return json({ error: e.message }, e.status || 500, cors); }
     }
+
+    const ex = await handleExpenses(request, env, url, json, cors);
+    if (ex) return ex;
 
     const wl = await handleWaitlist(request, env, url, json, cors);
     if (wl) return wl;

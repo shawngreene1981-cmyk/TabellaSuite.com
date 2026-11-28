@@ -188,9 +188,10 @@ dialog{max-height:calc(100dvh - 24px);max-height:calc(100vh - 24px)}
   </form>
  </details>
 
- <div class="tabs" role="tablist" id="viewTabs" style="margin-top:22px"><button type="button" role="tab" id="tabInv" aria-selected="true">Inventory <span id="count"></span></button><button type="button" role="tab" id="tabSales" aria-selected="false">Sales <span id="salesCount"></span></button><button type="button" role="tab" id="tabOffers" aria-selected="false">Offers <span id="offerCount"></span></button></div>
+ <div class="tabs" role="tablist" id="viewTabs" style="margin-top:22px"><button type="button" role="tab" id="tabInv" aria-selected="true">Inventory <span id="count"></span></button><button type="button" role="tab" id="tabSales" aria-selected="false">Sales <span id="salesCount"></span></button><button type="button" role="tab" id="tabOffers" aria-selected="false">Offers <span id="offerCount"></span></button><button type="button" role="tab" id="tabExp" aria-selected="false">Expenses</button></div>
 <div class="bar" id="invBar"><h2 style="font-size:1.7rem">Inventory</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" type="button" id="tagsBtn">Print tags</button><button class="btn sec" type="button" id="csvBtn">Download spreadsheet</button><button class="btn" type="button" id="addBtn">Add an item</button></div></div>
 <div id="offersBar" hidden><h2 style="font-size:1.7rem;margin:0 0 4px">Offers</h2><p class="meta" style="margin:0 0 10px">Shoppers can offer on pieces you sell online. Accept, decline, or make one counter within 24 hours. Messages are tap-to-send, so nobody shares phone numbers or takes the sale elsewhere. An accepted offer holds the piece for the shopper for 24 hours while they pay.</p></div>
+<div id="expBar" hidden><div class="bar"><h2 style="font-size:1.7rem">Expenses</h2><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="exYear" aria-label="Year" style="width:auto;min-height:40px"></select><button class="btn sec" type="button" id="exCsv">Download spreadsheet</button><button class="btn" type="button" id="exAdd">Add an expense</button></div></div><p class="meta" style="margin:0 0 8px">Inventory buys, mileage, booth rent, supplies and fees. Keep the receipt photo with each one; the spreadsheet is ready for your tax preparer. Only you can see this.</p><div class="stats" id="expStats"></div></div>
 <div id="salesBar" hidden><h2 style="font-size:1.7rem;margin:0 0 8px">Sales</h2><div class="stats" id="salesStats"></div></div>
 <ul class="items" id="items"><li class="empty">Loading...</li></ul>
 </section>
@@ -221,6 +222,22 @@ dialog{max-height:calc(100dvh - 24px);max-height:calc(100vh - 24px)}
  <div id="orderBox"></div>
  <div id="itMsg" aria-live="polite"></div>
  <div class="dlgfoot"><button class="btn" type="submit" id="saveBtn">Save item</button><button class="btn sec" type="button" id="soldBtn" hidden>Mark as sold</button></div>
+</form></dialog>
+<dialog id="expDlg" aria-labelledby="exH"><form class="dlg" id="expForm" novalidate>
+ <button class="x" type="button" data-close aria-label="Close">&times;</button>
+ <h2 id="exH" style="font-size:1.6rem;margin:0 0 10px">Add an expense</h2>
+ <div class="row2"><div><label for="eDate">Date</label><input id="eDate" type="date"></div><div><label for="eCat">Category</label><select id="eCat"></select></div></div>
+ <div id="eBuy"><label for="eVendor">Where <span class="meta">store, mall or who you paid</span></label><input id="eVendor" maxlength="80" placeholder="Springfield Trade Depot">
+  <div class="row2"><div><label for="eAmt">Total paid <span class="meta">with tax</span></label><div class="money"><span>$</span><input id="eAmt" type="number" inputmode="decimal" step="0.01" min="0"></div></div>
+  <div><label for="eTax">Sales tax <span class="meta">optional</span></label><div class="money"><span>$</span><input id="eTax" type="number" inputmode="decimal" step="0.01" min="0"></div></div></div></div>
+ <div id="eMile" hidden><label for="eTrip">Trip <span class="meta">where you drove</span></label><input id="eTrip" maxlength="80" placeholder="Sourcing run, Springfield to Joplin">
+  <div class="row2"><div><label for="eMiles">Miles</label><input id="eMiles" type="number" inputmode="decimal" step="0.1" min="0"></div><div><label for="eRate">Rate per mile</label><div class="money"><span>$</span><input id="eRate" type="number" inputmode="decimal" step="0.005" min="0"></div></div></div>
+  <p class="meta" id="eMileNote" style="margin:6px 0 0">Check the IRS standard mileage rate for the year with your tax preparer.</p></div>
+ <label for="eNote">Note <span class="meta">optional</span></label><input id="eNote" maxlength="300" placeholder="16 pieces for the booth">
+ <div class="lbl" style="margin-top:10px">Receipt photo <span class="meta">optional, private</span></div>
+ <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label class="btn sec" for="eRcpt" style="cursor:pointer;margin:0">Add receipt photo</label><input type="file" id="eRcpt" accept="image/*" hidden><img id="eRcptPrev" alt="Receipt" hidden style="max-height:90px;border-radius:6px;border:1px solid var(--line)"><button class="btn sec" type="button" id="eRcptDel" hidden>Remove photo</button></div>
+ <div id="expMsg" aria-live="polite"></div>
+ <div class="dlgfoot"><button class="btn" type="submit" id="expSave">Save</button><button class="btn sec" type="button" id="expDel" hidden>Delete</button><button class="btn sec" type="button" data-close>Cancel</button></div>
 </form></dialog>
 <dialog id="tagDlg" aria-labelledby="tgH"><div class="dlg">
  <button class="x" type="button" data-close aria-label="Close">&times;</button>
@@ -319,14 +336,57 @@ function card(it){var w=why(it);return '<li class="it"><button type="button" cla
 function drawItems(){var u=$('items'),inv=items.filter(function(i){return i.status!=='sold'}),sold=items.filter(function(i){return i.status==='sold'});
   var toShip=sold.filter(function(i){return i.order&&!i.shippedAt}).length;
   $('count').textContent=inv.length?'('+inv.length+')':'';$('salesCount').textContent=sold.length?'('+sold.length+')'+(toShip?' · '+toShip+' to ship':''):'';
-  $('tabInv').setAttribute('aria-selected',view==='inv');$('tabSales').setAttribute('aria-selected',view==='sales');$('tabOffers').setAttribute('aria-selected',view==='offers');$('invBar').hidden=view!=='inv';$('salesBar').hidden=view!=='sales';$('offersBar').hidden=view!=='offers';
+  $('tabInv').setAttribute('aria-selected',view==='inv');$('tabSales').setAttribute('aria-selected',view==='sales');$('tabOffers').setAttribute('aria-selected',view==='offers');$('tabExp').setAttribute('aria-selected',view==='exp');$('invBar').hidden=view!=='inv';$('salesBar').hidden=view!=='sales';$('offersBar').hidden=view!=='offers';$('expBar').hidden=view!=='exp';
   if(view==='offers'){drawOffers();return}
+  if(view==='exp'){drawExp();return}
   if(view==='sales'){sold.sort(function(x,y){var a=(x.order&&!x.shippedAt)?1:0,b=(y.order&&!y.shippedAt)?1:0;return b-a||(y.soldAt||0)-(x.soldAt||0)});
     var tot=0,prof=0,known=0;sold.forEach(function(i){var p=+i.price||0;tot+=p;if(i.paid!=null&&i.paid!==''){prof+=p*0.91-(+i.paid);known++}});
     $('salesStats').innerHTML='<div><span class="meta">Items sold</span><b>'+sold.length+'</b></div><div><span class="meta">Sales</span><b>'+fm(tot)+'</b></div><div><span class="meta">Your share after 9%</span><b>'+fm(tot*0.91)+'</b></div><div><span class="meta">To ship</span><b>'+toShip+'</b></div>'+(known?'<div><span class="meta">Profit'+(known<sold.length?' ('+known+' with cost)':'')+'</span><b>'+fm(prof)+'</b></div>':'');
     u.innerHTML=sold.length?sold.map(card).join(''):'<li class="empty">No sales yet. When something sells, it moves here with the ship-to address and a label button.</li>';return}
   u.innerHTML=inv.length?inv.map(card).join(''):(items.length?'<li class="empty">Everything has sold. Tap <b>Add an item</b> to list more.</li>':'<li class="empty">No items yet. Tap <b>Add an item</b> to list your first piece.</li>')}
 $('tabInv').onclick=function(){view='inv';drawItems()};$('tabSales').onclick=function(){view='sales';drawItems()};$('tabOffers').onclick=function(){view='offers';drawItems();loadOffers()};
+// ----- expenses (private to the dealer)
+var exps=[],expCats=['Inventory','Mileage','Booth rent','Supplies','Fees','Other'],mileRate=0.70,expEdit=null,rcptKey=null,rcptBlob=null,expLoaded=false;
+async function loadExp(){try{var d=await api('/app/expenses');exps=d.expenses;mileRate=d.mileRate;expCats=d.categories||expCats;expLoaded=true;if(view==='exp')drawExp()}catch(e){if(view==='exp')$('items').innerHTML='<li class="empty">'+esc(e.message)+'</li>'}}
+function expYears(){var ys={},now=String(new Date().getFullYear());ys[now]=1;exps.forEach(function(e){ys[e.date.slice(0,4)]=1});items.forEach(function(i){if(i.status==='sold'&&i.soldAt)ys[String(new Date(i.soldAt).getFullYear())]=1});return Object.keys(ys).sort().reverse()}
+function drawExp(){var u=$('items');if(!expLoaded){u.innerHTML='<li class="empty">Loading...</li>';return}
+  var sel=$('exYear'),cur=sel.value||String(new Date().getFullYear()),ys=expYears();sel.innerHTML=ys.map(function(y){return '<option'+(y===cur?' selected':'')+'>'+y+'</option>'}).join('');
+  var yr=sel.value,list=exps.filter(function(e){return e.date.slice(0,4)===yr}),by={},tot=0;list.forEach(function(e){tot+=e.amount;by[e.category]=(by[e.category]||0)+e.amount});
+  var sales=0;items.forEach(function(i){if(i.status==='sold'&&i.soldAt&&String(new Date(i.soldAt).getFullYear())===yr)sales+=(+i.price||0)*0.91});
+  var st='<div><span class="meta">Spent in '+yr+'</span><b>'+fm(tot)+'</b></div>';expCats.forEach(function(c){if(by[c])st+='<div><span class="meta">'+esc(c)+'</span><b>'+fm(by[c])+'</b></div>'});
+  st+='<div><span class="meta">Sales, your share</span><b>'+fm(sales)+'</b></div><div><span class="meta">Sales less expenses</span><b>'+(sales-tot<0?'-':'')+fm(Math.abs(sales-tot))+'</b></div>';$('expStats').innerHTML=st;
+  if(!list.length){u.innerHTML='<li class="empty">No expenses for '+yr+' yet. Tap <b>Add an expense</b> for an inventory buy, a sourcing trip, booth rent or supplies.</li>';return}
+  var h='',mo='';list.forEach(function(e){var m=e.date.slice(0,7);if(m!==mo){mo=m;var md=new Date(m+'-15T12:00:00');h+='<li class="empty" style="text-align:left;padding:10px 4px 2px"><b>'+md.toLocaleDateString(undefined,{month:'long',year:'numeric'})+'</b></li>'}
+    var dt=new Date(e.date+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'}),what=e.category==='Mileage'?(e.miles+' mi at '+fm(e.rate)+(e.vendor?' &middot; '+esc(e.vendor):'')):esc(e.vendor)+(e.tax?' &middot; tax '+fm(e.tax):'');
+    h+='<li class="it"><button type="button" class="itb" data-exp="'+e.id+'"><span class="itt"><b>'+fm(e.amount)+' &middot; '+esc(e.category)+'</b><span class="meta">'+dt+' &middot; '+what+(e.receipt?' &middot; receipt':'')+'</span>'+(e.note?'<span class="meta">'+esc(e.note)+'</span>':'')+'</span></button></li>'});
+  u.innerHTML=h}
+$('exYear').onchange=drawExp;
+$('tabExp').onclick=function(){view='exp';drawItems();if(!expLoaded)loadExp()};
+document.addEventListener('click',function(e){var b=e.target.closest('[data-exp]');if(b)openExp(exps.find(function(x){return x.id===b.dataset.exp}))});
+function expMode(){var m=$('eCat').value==='Mileage';$('eBuy').hidden=m;$('eMile').hidden=!m}
+$('eCat').onchange=expMode;
+function setRcpt(src){$('eRcptPrev').hidden=!src;$('eRcptDel').hidden=!src;if(src)$('eRcptPrev').src=src}
+async function showRcpt(key){try{var r=await fetch(API+'/app/expenses/receipt/'+key,{headers:{Authorization:'Bearer '+tok}});if(r.ok)setRcpt(URL.createObjectURL(await r.blob()))}catch(e){}}
+function openExp(e){expEdit=e||null;rcptBlob=null;rcptKey=e&&e.receipt||null;msg('expMsg','');$('exH').textContent=e?'Edit expense':'Add an expense';$('expDel').hidden=!e;
+  $('eCat').innerHTML=expCats.map(function(c){return '<option>'+esc(c)+'</option>'}).join('');
+  var t=new Date(),today=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0');
+  $('eDate').value=e?e.date:today;$('eCat').value=e?e.category:'Inventory';$('eVendor').value=e&&e.category!=='Mileage'?e.vendor||'':'';$('eTrip').value=e&&e.category==='Mileage'?e.vendor||'':'';
+  $('eAmt').value=e&&e.category!=='Mileage'?e.amount:'';$('eTax').value=e&&e.tax!=null?e.tax:'';$('eMiles').value=e&&e.miles||'';$('eRate').value=e&&e.rate||mileRate;$('eNote').value=e?e.note||'':'';
+  $('eRcpt').value='';setRcpt(null);if(rcptKey)showRcpt(rcptKey);expMode();$('expDlg').showModal()}
+$('exAdd').onclick=function(){openExp(null)};
+$('eRcpt').addEventListener('change',async function(){var f=this.files[0];if(!f)return;try{rcptBlob=await shrink(f);rcptKey=null;setRcpt(URL.createObjectURL(rcptBlob))}catch(e){msg('expMsg','That photo could not be read. Try another.',1)}});
+$('eRcptDel').onclick=function(){rcptBlob=null;rcptKey=null;$('eRcpt').value='';setRcpt(null)};
+$('expForm').addEventListener('submit',async function(ev){ev.preventDefault();var b=$('expSave');b.disabled=true;msg('expMsg','');
+  try{if(rcptBlob){var up=await api('/app/expenses/receipt',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:rcptBlob});rcptKey=up.key;rcptBlob=null}
+    var m=$('eCat').value==='Mileage',j={date:$('eDate').value,category:$('eCat').value,vendor:m?$('eTrip').value:$('eVendor').value,note:$('eNote').value,receipt:rcptKey||''};
+    if(m){j.miles=$('eMiles').value;j.rate=$('eRate').value}else{j.amount=$('eAmt').value;j.tax=$('eTax').value}
+    var d=await api(expEdit?'/app/expenses/'+expEdit.id:'/app/expenses',{method:expEdit?'PUT':'POST',json:j});exps=d.expenses;mileRate=d.mileRate||mileRate;$('exYear').value=j.date.slice(0,4);$('expDlg').close();drawExp()}
+  catch(err){msg('expMsg',err.message,1)}b.disabled=false});
+$('expDel').onclick=async function(){if(!expEdit||!confirm('Delete this expense? The receipt photo is kept on file.'))return;try{exps=(await api('/app/expenses/'+expEdit.id,{method:'DELETE'})).expenses;$('expDlg').close();drawExp()}catch(err){msg('expMsg',err.message,1)}};
+$('exCsv').onclick=async function(){var b=this,yr=$('exYear').value;b.disabled=true;
+  try{var r=await fetch(API+'/app/expenses.csv?year='+encodeURIComponent(yr),{headers:{Authorization:'Bearer '+tok}});if(!r.ok)throw new Error('The spreadsheet could not be made. Try again.');
+    var blob=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(me.name||'shop').replace(/[^A-Za-z0-9]+/g,'-')+'-expenses-'+yr+'.csv';document.body.appendChild(a);a.click();a.remove()}
+  catch(err){alertMsg(err.message)}b.disabled=false};
 // ----- offers from shoppers (one counter, preset messages only)
 var offers=[],SAYS={avail_yes:'Yes, it\u2019s still available.',photo_yes:'I\u2019ve added more photos to the listing.',cond_none:'No chips, cracks or repairs that I can see.',cond_listing:'Any wear is described in the listing.',size_added:'I\u2019ve added the measurements to the listing.',firm:'The price is firm.',thanks:'Thank you!'};
 function left(t){var h=Math.max(0,Math.round((t-Date.now())/3600e3));return h>=48?Math.round(h/24)+' days left':h>=24?'1 day left':h>=1?h+'h left':'under an hour left'}
@@ -451,7 +511,7 @@ $('csvBtn').onclick=async function(){var b=this;b.disabled=true;
     var blob=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(me.name||'items').replace(/[^A-Za-z0-9]+/g,'-')+'-items.csv';document.body.appendChild(a);a.click();a.remove()}
   catch(err){alertMsg(err.message)}b.disabled=false};
 // ----- start
-async function enter(){show('app');drawSetup();loadItems();checkImport();loadOffers();loadLists();if(location.hash==='#offers'){view='offers';drawItems()}
+async function enter(){show('app');drawSetup();loadItems();checkImport();loadOffers();loadLists();if(location.hash==='#offers'){view='offers';drawItems()}if(location.hash==='#expenses'){view='exp';drawItems();loadExp()}
   if(/payouts=back/.test(location.search)){try{var s=await api('/app/payouts');me.payouts=s.ready;drawSetup();drawItems()}catch(e){}history.replaceState(null,'',location.pathname)}}
 (async function(){if(resetTok){show('auth');setMode('in');$('authForm').hidden=true;$('resetForm').hidden=false;document.querySelector('.tabs').hidden=true;return}
   if(!tok){show('auth');setMode('in');return}try{var d=await api('/app/me');me=d.dealer;await enter()}catch(e){show('auth');setMode('in')}})();
