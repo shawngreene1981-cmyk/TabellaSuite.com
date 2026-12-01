@@ -34,6 +34,7 @@ export async function handleApp(request, env, url, json, cors, shippo) {
     if (!me) return json({ error: 'Please sign in again.', signin: true }, 401, cors);
 
     if (p === '/app/logout' && request.method === 'POST') { await env.TABELLA.delete('sess:' + me.token); return json({ ok: true }, 200, cors); }
+    if (p === '/app/agree' && request.method === 'POST') { const b = await body(request); if (b.agree !== true) return json({ error: 'Tick the box to agree.' }, 400, cors); me.dealer.agreed = { at: Date.now(), version: DEALER_TERMS_VERSION }; await env.TABELLA.put('dealer:' + me.dealer.id, JSON.stringify(me.dealer)); return json({ dealer: publicDealer(me.dealer) }, 200, cors); }
     if (p === '/app/me' && request.method === 'GET') return json({ dealer: publicDealer(me.dealer), categories: CATEGORIES }, 200, cors);
     if (p === '/app/me' && request.method === 'PUT') return json({ dealer: publicDealer(await updateDealer(env, me.dealer, await body(request))) }, 200, cors);
     if (p === '/app/account' && request.method === 'PUT') return json({ dealer: publicDealer(await updateAccount(env, me.dealer, await body(request))) }, 200, cors);
@@ -66,10 +67,11 @@ async function signup(env, b) {
   if (!email) throw err(400, 'Enter a valid email.');
   if (!shop) throw err(400, 'Enter your shop name.');
   if (pw.length < 8) throw err(400, 'Use a password of at least 8 characters.');
+  if (b.agree !== true) throw err(400, 'Please read the dealer agreement and tick the box to agree.');
   if (await env.TABELLA.get('user:' + email)) throw err(409, 'There is already an account for that email. Sign in instead.');
   const id = 'd' + rand(10), salt = rand(16);
   await env.TABELLA.put('user:' + email, JSON.stringify({ id, email, salt, hash: await hashPw(pw, salt), created: Date.now() }));
-  const dealer = { id, email, name: shop, created: Date.now() };
+  const dealer = { id, email, name: shop, created: Date.now(), agreed: { at: Date.now(), version: DEALER_TERMS_VERSION } };
   await env.TABELLA.put('dealer:' + id, JSON.stringify(dealer));
   return { token: await newSession(env, id), dealer: publicDealer(dealer) };
 }
@@ -287,7 +289,7 @@ async function updateDealer(env, d, b) {
 }
 function publicDealer(d) {
   if (!d) return null;
-  return { id: d.id, name: d.name, email: d.email, payouts: !!d.payoutsReady, hasShipFrom: !!(d.shipFrom && d.shipFrom.zip),
+  return { id: d.id, name: d.name, email: d.email, needsAgree: !(d.agreed && d.agreed.version === DEALER_TERMS_VERSION), payouts: !!d.payoutsReady, hasShipFrom: !!(d.shipFrom && d.shipFrom.zip),
     mall: d.mall ? { name: d.mall.name, booth: d.mall.booth } : null,
     shipFrom: d.shipFrom ? { city: d.shipFrom.city, state: d.shipFrom.state, zip: d.shipFrom.zip, street1: d.shipFrom.street1, street2: d.shipFrom.street2 || '', phone: d.shipFrom.phone || '' } : null };
 }
@@ -540,6 +542,8 @@ export async function hashPw(pw, salt) {
 export function rand(n, abc) { abc = abc || 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); let s = ''; for (const x of b) s += abc[x % abc.length]; return s; }
 // Demo accounts (for showing Tabella to partners) use this address ending. They never appear in the public shop,
 // the booth finder or billing, and no email is sent to them.
+// The dealer agreement on tabellasuite.com/dealer-terms.html. Bump this when its wording changes; dealers agree again.
+export const DEALER_TERMS_VERSION = '2026-12-01';
 export const DEMO_DOMAIN = '@demo.tabellasuite.com';
 export function isDemo(email) { return String(email || '').toLowerCase().endsWith(DEMO_DOMAIN); }
 export function cleanEmail(e) { e = String(e || '').trim().toLowerCase(); return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : ''; }

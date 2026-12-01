@@ -128,7 +128,7 @@ dialog{max-height:calc(100dvh - 24px);max-height:calc(100vh - 24px)}
  <p class="lede">Photograph a piece, set a price, and it is listed in the Tabella shop. When it sells, ship it and get paid. No monthly fee.</p>
  <div class="tabs" role="tablist"><button type="button" role="tab" id="tabIn" aria-selected="true">Sign in</button><button type="button" role="tab" id="tabUp" aria-selected="false">Create an account</button></div>
  <form id="authForm" class="panel" novalidate>
-  <div id="shopRow" hidden><label for="aShop">Shop name</label><input id="aShop" autocomplete="organization" placeholder="Your shop or booth name"></div>
+  <div id="shopRow" hidden><label for="aShop">Shop name</label><input id="aShop" autocomplete="organization" placeholder="Your shop or booth name"><label class="check" style="margin-top:10px;display:flex;gap:8px;align-items:flex-start;font-weight:400"><input type="checkbox" id="aAgree" style="width:auto;margin-top:4px"> <span>I agree to the <a href="../dealer-terms.html" target="_blank" rel="noopener">dealer agreement</a> and have read the <a href="../privacy.html" target="_blank" rel="noopener">privacy page</a>.</span></label></div>
   <label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email" required>
   <label for="aPw">Password</label><input id="aPw" type="password" autocomplete="current-password" minlength="8" required>
   <p class="meta" id="pwHint" hidden>At least 8 characters.</p>
@@ -145,6 +145,7 @@ dialog{max-height:calc(100dvh - 24px);max-height:calc(100vh - 24px)}
 </section>
 
 <section id="appView" hidden>
+<div id="agreeBox" class="msg warn" hidden style="margin:10px 0"><b>Please review the dealer agreement.</b> Tabella now asks every dealer to agree to it.<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-weight:400"><input type="checkbox" id="agreeChk" style="width:auto;margin-top:4px"> <span>I agree to the <a href="../dealer-terms.html" target="_blank" rel="noopener">dealer agreement</a>.</span></label><button type="button" class="btn" id="agreeBtn" style="margin-top:8px">Save</button><div id="agreeMsg" aria-live="polite"></div></div>
  <div class="bar"><div><div class="cap">Your shop</div><h1 id="shopName" style="font-size:clamp(2rem,5vw,3rem);margin:4px 0 0"></h1></div><button class="btn sec" id="signOut" type="button">Sign out</button></div>
 
  <div class="panel" id="setup" hidden>
@@ -252,7 +253,7 @@ dialog{max-height:calc(100dvh - 24px);max-height:calc(100vh - 24px)}
  <div id="tgMsg" aria-live="polite"></div>
  <div class="dlgfoot"><button class="btn" type="button" id="tgPrint">Print tags</button><button class="btn sec" type="button" data-close>Cancel</button></div>
 </div></dialog>
-<footer><span>&copy; <span id="y"></span> Tabella Suite &middot; <a href="mailto:contact@tabellasuite.com">contact@tabellasuite.com</a></span><span><a href="../help.html#dealers">Help</a> &middot; <a href="../pricing.html">Pricing</a> &middot; <a href="../privacy.html">Privacy</a></span></footer>
+<footer><span>&copy; <span id="y"></span> Tabella Suite &middot; <a href="mailto:contact@tabellasuite.com">contact@tabellasuite.com</a></span><span><a href="../help.html#dealers">Help</a> &middot; <a href="../pricing.html">Pricing</a> &middot; <a href="../terms.html">Terms</a> &middot; <a href="../privacy.html">Privacy</a></span></footer>
 </div>
 <script>
 (function(){
@@ -274,7 +275,7 @@ function setMode(m){mode=m;$('tabIn').setAttribute('aria-selected',m==='in');$('
   $('authBtn').textContent=m==='up'?'Create account':'Sign in';$('aPw').autocomplete=m==='up'?'new-password':'current-password';msg('authMsg','')}
 $('tabIn').onclick=function(){setMode('in')};$('tabUp').onclick=function(){setMode('up')};
 $('authForm').addEventListener('submit',async function(e){e.preventDefault();var b=$('authBtn');b.disabled=true;
-  try{var d=await api(mode==='up'?'/app/signup':'/app/login',{json:{email:$('aEmail').value,password:$('aPw').value,shop:$('aShop').value}});setTok(d.token);me=d.dealer;$('aPw').value='';await enter()}
+  try{var d=await api(mode==='up'?'/app/signup':'/app/login',{json:{email:$('aEmail').value,password:$('aPw').value,shop:$('aShop').value,agree:mode==='up'?$('aAgree').checked:undefined}});setTok(d.token);me=d.dealer;$('aPw').value='';await enter()}
   catch(err){msg('authMsg',err.message,1)}b.disabled=false});
 $('signOut').onclick=async function(){try{await api('/app/logout',{method:'POST'})}catch(e){}setTok(null);me=null;show('auth')};
 $('forgotBtn').onclick=async function(){var e=$('aEmail').value.trim();if(!e){msg('authMsg','Type your email above, then tap Forgot password again.',1);$('aEmail').focus();return}
@@ -518,7 +519,9 @@ $('csvBtn').onclick=async function(){var b=this;b.disabled=true;
     var blob=await r.blob(),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=(me.name||'items').replace(/[^A-Za-z0-9]+/g,'-')+'-items.csv';document.body.appendChild(a);a.click();a.remove()}
   catch(err){alertMsg(err.message)}b.disabled=false};
 // ----- start
-async function enter(){show('app');drawSetup();loadItems();checkImport();loadOffers();loadLists();if(location.hash==='#offers'){view='offers';drawItems()}if(location.hash==='#expenses'){view='exp';drawItems();loadExp()}
+function drawAgree(){$('agreeBox').hidden=!(me&&me.needsAgree)}
+$('agreeBtn').onclick=async function(){if(!$('agreeChk').checked){$('agreeMsg').innerHTML='<div class="msg err">Tick the box to agree.</div>';return}try{var d=await api('/app/agree',{json:{agree:true}});me=d.dealer;drawAgree()}catch(e){$('agreeMsg').innerHTML='<div class="msg err">'+esc(e.message)+'</div>'}};
+async function enter(){show('app');drawAgree();drawSetup();loadItems();checkImport();loadOffers();loadLists();if(location.hash==='#offers'){view='offers';drawItems()}if(location.hash==='#expenses'){view='exp';drawItems();loadExp()}
   if(/payouts=back/.test(location.search)){try{var s=await api('/app/payouts');me.payouts=s.ready;drawSetup();drawItems()}catch(e){}history.replaceState(null,'',location.pathname)}}
 (async function(){if(resetTok){show('auth');setMode('in');$('authForm').hidden=true;$('resetForm').hidden=false;document.querySelector('.tabs').hidden=true;return}
   if(!tok){show('auth');setMode('in');return}try{var d=await api('/app/me');me=d.dealer;await enter()}catch(e){show('auth');setMode('in')}})();

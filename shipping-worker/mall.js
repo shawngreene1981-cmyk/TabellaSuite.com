@@ -25,7 +25,7 @@ import { handleBilling, mallPaused, boothFee } from './billing.js';
 import { joinedMall } from './waitlist.js';
 
 // The plan terms a mall agrees to when it signs up (see the sign-up form). Bump the version when they change.
-export const PLAN_TERMS_VERSION = '2026-11-20';
+export const PLAN_TERMS_VERSION = '2026-12-01'; // the plan above plus the mall agreement at tabellasuite.com/mall-terms.html
 
 const SESSION_TTL = 60 * 60 * 24 * 30;
 const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';

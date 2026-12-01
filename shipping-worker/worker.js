@@ -55,6 +55,28 @@ export default {
       } catch (e) { return json({ error: e.message }, e.status || 500, cors); }
     }
 
+    // Private backup for Tabella's ops page (ADMIN_KEY): one page of a store at a time, so each call stays small.
+    // GET /ops/export?store=TABELLA|ORDERS&cursor=...  -> { items: [{ k, v | b64, md, exp }], cursor }
+    if (url.pathname === '/ops/export' && request.method === 'GET') {
+      try {
+        await adminAuth(request, env);
+        const name = url.searchParams.get('store') === 'ORDERS' ? 'ORDERS' : 'TABELLA', st = env[name];
+        if (!st) return json({ error: name + ' is not set up.' }, 500, cors);
+        const l = await st.list({ cursor: url.searchParams.get('cursor') || undefined, limit: 200 });
+        const items = [];
+        for (const k of l.keys) {
+          const binary = /^(img|rcpt):/.test(k.name);
+          const r = await st.getWithMetadata(k.name, binary ? 'arrayBuffer' : 'text');
+          if (r.value == null) continue;
+          const it = { k: k.name, md: r.metadata || undefined, exp: k.expiration || undefined };
+          if (binary) { let s = ''; const u = new Uint8Array(r.value); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); it.b64 = btoa(s); }
+          else it.v = r.value;
+          items.push(it);
+        }
+        return json({ store: name, items, cursor: l.list_complete ? null : l.cursor }, 200, cors);
+      } catch (e) { return json({ error: e.message }, e.status || 500, cors); }
+    }
+
     const ex = await handleExpenses(request, env, url, json, cors);
     if (ex) return ex;
 

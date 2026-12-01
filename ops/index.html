@@ -40,7 +40,8 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 </form>
 
 <div id="list" hidden>
- <div style="display:flex;gap:8px;margin:0 0 12px"><button class="btn sec" type="button" id="reload">Refresh</button><button class="btn sec" type="button" id="forget">Forget key on this device</button></div>
+ <div style="display:flex;gap:8px;margin:0 0 12px"><button class="btn sec" type="button" id="reload">Refresh</button><button class="btn sec" type="button" id="forget">Forget key on this device</button><button class="btn" type="button" id="backup">Download backup</button></div>
+ <div id="bkMsg" class="meta" aria-live="polite" style="margin:-4px 0 12px"></div>
  <div class="panel tw"><table><thead><tr><th>Mall</th><th>Status</th><th>Booths</th><th>Price</th><th>Card by</th><th>First charge</th><th>Warnings sent</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
  <div id="listMsg" class="err" aria-live="polite"></div>
 </div>
@@ -69,6 +70,12 @@ $('rows').onclick=async function(e){var b=e.target.closest('button[data-id]');if
   b.disabled=true;try{await call('/ops/billing/'+b.dataset.id,{off:off});await load()}catch(err){$('listMsg').textContent=err.message;b.disabled=false}};
 $('keyForm').onsubmit=function(e){e.preventDefault();key=$('kIn').value.trim();if(!key)return;$('keyMsg').textContent='';
   call('/ops/billing').then(function(){try{localStorage.setItem('tabAdmin',key)}catch(e){}load()}).catch(function(err){key='';$('keyMsg').textContent=err.message})};
+// Backup: every key in both stores (photos and receipts included), saved as one private JSON file on this computer.
+$('backup').onclick=async function(){var b=this;b.disabled=true;var out={made:new Date().toISOString(),stores:{}},n=0;
+  try{for(const st of ['TABELLA','ORDERS']){out.stores[st]=[];var cur='';do{var d=await call('/ops/export?store='+st+(cur?'&cursor='+encodeURIComponent(cur):''));out.stores[st]=out.stores[st].concat(d.items);n+=d.items.length;$('bkMsg').textContent='Copying '+st+'... '+n+' records';cur=d.cursor}while(cur)}
+    var blob=new Blob([JSON.stringify(out)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='ARCHIVE_'+out.made.slice(0,10)+'_tabella-backup.json';document.body.appendChild(a);a.click();a.remove();
+    $('bkMsg').textContent='Saved '+n+' records ('+Math.round(blob.size/1024)+' KB) to your Downloads folder. Keep it somewhere private.'}
+  catch(e){$('bkMsg').textContent='Backup stopped: '+e.message}b.disabled=false};
 $('reload').onclick=load;$('forget').onclick=function(){try{localStorage.removeItem('tabAdmin')}catch(e){}key='';$('list').hidden=true;$('keyForm').hidden=false};
 if(key)load();else $('keyForm').hidden=false;
 </script>
