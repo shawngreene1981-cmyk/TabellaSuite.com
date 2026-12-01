@@ -311,7 +311,7 @@ async function newItemId(env) {
 }
 // Keep the public shop listing in step with the item.
 export async function listing(env, d, it) {
-  const show = it.online && it.status === 'available' && it.price > 0 && it.photos.length;
+  const show = it.online && it.status === 'available' && it.price > 0 && it.photos.length && !isDemo(d.email);
   if (!show) { await env.TABELLA.delete('pub:' + it.id); return; }
   const w = await ways(env, d, it);
   const md = { t: it.title.slice(0, 120), p: it.price, c: it.category || 'Other', d: d.id, n: d.name.slice(0, 60), ph: it.photos[0], s: w.ships ? 1 : 0 };
@@ -485,6 +485,10 @@ export async function hashPw(pw, salt) {
   return [...new Uint8Array(bits)].map(x => x.toString(16).padStart(2, '0')).join('');
 }
 export function rand(n, abc) { abc = abc || 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); let s = ''; for (const x of b) s += abc[x % abc.length]; return s; }
+// Demo accounts (for showing Tabella to partners) use this address ending. They never appear in the public shop,
+// the booth finder or billing, and no email is sent to them.
+export const DEMO_DOMAIN = '@demo.tabellasuite.com';
+export function isDemo(email) { return String(email || '').toLowerCase().endsWith(DEMO_DOMAIN); }
 export function cleanEmail(e) { e = String(e || '').trim().toLowerCase(); return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : ''; }
 export function clean(s, n) { return String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n); }
 function money(v, label) { if (v === '' || v == null) return null; const n = Math.round(Number(v) * 100) / 100; if (!isFinite(n) || n < 0 || n > 50000) throw err(400, label + ' looks wrong.'); return n; }

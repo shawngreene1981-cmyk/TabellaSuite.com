@@ -233,7 +233,7 @@ export async function billingDaily(env, now) {
   do {
     const l = await env.TABELLA.list({ prefix: 'mall:', cursor });
     for (const k of l.keys) {
-      const m = JSON.parse(await env.TABELLA.get(k.name) || 'null'); if (!m || !m.id) continue;
+      const m = JSON.parse(await env.TABELLA.get(k.name) || 'null'); if (!m || !m.id || m.demo) continue;
       try { out.push(await checkMall(env, m, now)); } catch (e) { out.push({ mall: m.id, error: String(e.message).slice(0, 120) }); }
     }
     cursor = l.list_complete ? null : l.cursor;

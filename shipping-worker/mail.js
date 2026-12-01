@@ -4,6 +4,9 @@
 
 export async function sendEmail(env, m) {
   if (!env.RESEND_API_KEY) return { skipped: 'RESEND_API_KEY not set' };
+  const to = [].concat(m.to).filter(a => !String(a || '').toLowerCase().endsWith('@demo.tabellasuite.com'));
+  if (!to.length) return { skipped: 'demo account' };
+  m = Object.assign({}, m, { to });
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },

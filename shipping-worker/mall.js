@@ -18,7 +18,7 @@
 // its commission, the card fees and the tax, less Stripe's in-person processing fee. Tabella keeps nothing from
 // in-store sales; malls pay Tabella by the booth.
 
-import { session as dealerSession, hashPw, rand, cleanEmail, clean, err, body, newSession, dealerItem, listing, payoutsOk, ITEM_ID, refreshListings } from './app.js';
+import { session as dealerSession, hashPw, rand, cleanEmail, clean, err, body, newSession, dealerItem, listing, payoutsOk, ITEM_ID, refreshListings, isDemo } from './app.js';
 import { stripeApi, stripeMode, createRecipient, recipientLink, recipientReady } from './stripe.js';
 import { sendEmail, emailFrame } from './mail.js';
 import { handleBilling, mallPaused, boothFee } from './billing.js';
@@ -105,7 +105,7 @@ async function signup(env, b) {
   if (b.agree !== true) throw err(400, 'Please read the plan terms and tick the box to agree.');
   if (await env.TABELLA.get('user:' + email)) throw err(409, 'There is already an account for that email. Sign in instead, or use a different email for the mall.');
   const id = 'm' + rand(10), salt = rand(16);
-  const mall = { id, email, name, city, state, commissionPct: 10, cardFeePct: 3, taxRate: null, tz: 'America/Chicago', code: await newCode(env, id), created: Date.now(), agreed: { at: Date.now(), version: PLAN_TERMS_VERSION } };
+  const mall = { id, email, name, city, state, commissionPct: 10, cardFeePct: 3, taxRate: null, tz: 'America/Chicago', code: await newCode(env, id), hidden: isDemo(email) || undefined, demo: isDemo(email) || undefined, created: Date.now(), agreed: { at: Date.now(), version: PLAN_TERMS_VERSION } };
   await env.TABELLA.put('user:' + email, JSON.stringify({ id, kind: 'mall', email, salt, hash: await hashPw(pw, salt), created: Date.now() }));
   await env.TABELLA.put('mall:' + id, JSON.stringify(mall));
   return { token: await newSession(env, id), mall: publicMall(env, mall) };
