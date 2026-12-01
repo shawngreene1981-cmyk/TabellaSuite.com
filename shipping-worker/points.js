@@ -7,8 +7,9 @@
 //
 // Stored on the shopper's record (buyer:<id>, see offers.js): points, and pointsLog (the last 30 changes).
 // A shopper who checks out without signing in still earns: their points wait on their email until they sign in.
+// Points expire after 12 months with no points activity (see expirePoints in offers.js).
 
-import { buyerSession } from './offers.js';
+import { buyerSession, expirePoints } from './offers.js';
 import { rand, err } from './app.js';
 
 export const REWARD_POINTS = 200, REWARD_CENTS = 500, REWARD_MIN_CENTS = 1000;
@@ -21,9 +22,9 @@ async function buyerByEmail(env, email, create) {
   return b;
 }
 async function change(env, id, n, why, ref) {
-  const b = JSON.parse(await env.TABELLA.get('buyer:' + id) || 'null');
+  const b = await expirePoints(env, JSON.parse(await env.TABELLA.get('buyer:' + id) || 'null'));
   if (!b) return null;
-  b.points = Math.max(0, (b.points || 0) + n);
+  b.points = Math.max(0, (b.points || 0) + n); b.pointsAt = Date.now();
   b.pointsLog = [{ at: Date.now(), n, why, ref }].concat(b.pointsLog || []).slice(0, 30);
   await env.TABELLA.put('buyer:' + id, JSON.stringify(b));
   return b;

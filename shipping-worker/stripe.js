@@ -15,6 +15,7 @@ import { shopAfterPayment, shopAfterRefund } from './shop.js';
 import { mallAfterRefund } from './mall.js';
 import { isBillingEvent, billingWebhook } from './billing.js';
 import { sendEmail } from './mail.js';
+import { takeDebt } from './app.js';
 
 const API = 'https://api.stripe.com/v1';
 const COMMISSION = 0.09, MALL_SHARE = 0.04;
@@ -214,7 +215,9 @@ async function webhook(request, env, json) {
   for (let i = 0; i < splits.length; i++) {
     const [dealer, dc, mall, mc] = splits[i];
     // source_transaction ties each transfer to this charge, so it waits for the funds to be available.
-    if (+dc > 0) await send(dealer, +dc, 'dealer', '-d' + i);
+    // What the dealer owes (a piece they double-sold) comes out of this payout first and stays with Tabella.
+    const owed = +dc > 0 ? await takeDebt(env, dealer, +dc, s.id + '-d' + i) : 0;
+    if (+dc - owed > 0) await send(dealer, +dc - owed, 'dealer', '-d' + i);
     if (mall && +mc > 0) await send(mall, +mc, 'mall', '-m' + i);
   }
   if (short.length) await sendEmail(env, { to: env.OPS_EMAIL || 'contact@tabellasuite.com', subject: (stripeMode(env) === 'test' ? '[Test] ' : '') + 'Points discount: payout to finish by hand',

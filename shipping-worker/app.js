@@ -47,6 +47,8 @@ export async function handleApp(request, env, url, json, cors, shippo) {
     if (mo && request.method === 'GET') return json(await itemOrder(env, me.dealer, mo[1]), 200, cors);
     const ml = p.match(/^\/app\/items\/(T[0-9A-Z]{6}|SH-\d{4})\/label$/);
     if (ml && request.method === 'POST') return json(await buyLabel(env, me.dealer, ml[1], shippo), 200, cors);
+    const mc = p.match(/^\/app\/items\/(T[0-9A-Z]{6}|SH-\d{4})\/cant-fill$/);
+    if (mc && request.method === 'POST') return json(await cantFill(env, me.dealer, mc[1]), 200, cors);
     const m = p.match(/^\/app\/items\/(T[0-9A-Z]{6}|SH-\d{4})$/);
     if (m && request.method === 'PUT') return json({ item: await saveItem(env, me.dealer, m[1], await body(request)) }, 200, cors);
     if (p === '/app/scan' && request.method === 'POST') return json(await scan(env, me.dealer, await body(request)), 200, cors);
@@ -125,8 +127,59 @@ async function itemOrder(env, d, id) {
   const o = JSON.parse(await env.ORDERS.get('order:' + it.order) || 'null');
   if (!o) return { order: null };
   return { order: { ref: o.ref, paidAt: o.paidAt, shipTo: o.shipTo, shipping: o.shipping, label: o.label || null,
-    pickup: o.pickup ? { name: o.pickup.name, booth: o.pickup.booth, pickedUpAt: o.pickup.pickedUpAt || null, buyer: o.shipTo && o.shipTo.name } : null, items: o.items.map(i => ({ id: i.id, title: i.title, price: i.price })) } };
+    pickup: o.pickup ? { name: o.pickup.name, booth: o.pickup.booth, pickedUpAt: o.pickup.pickedUpAt || null, buyer: o.shipTo && o.shipTo.name } : null, items: o.items.map(i => ({ id: i.id, title: i.title, price: i.price })),
+    cantFill: o.cantFill && o.cantFill[id] ? { at: o.cantFill[id].at, charge: o.cantFill[id].cents / 100 } : null, refunded: o.status === 'refunded' } };
 }
+// Double-selling: a piece sold online that the dealer no longer has. The dealer says so here; Tabella refunds the
+// shopper (in the Stripe Dashboard) and the dealer agreement says the card processing charge and any label cost for
+// that piece come out of the dealer's next payout. The amount is kept as a debt and taken by takeDebt below.
+async function cantFill(env, d, id) {
+  if (!env.ORDERS) throw err(500, 'The ORDERS store is not set up.');
+  const ik = 'item:' + d.id + ':' + id, it = JSON.parse(await env.TABELLA.get(ik) || 'null');
+  if (!it) throw err(404, 'That item isn\u2019t in your shop.');
+  if (!it.order) throw err(400, 'This piece doesn\u2019t have an online order.');
+  const key = 'order:' + it.order, o = JSON.parse(await env.ORDERS.get(key) || 'null');
+  if (!o || o.status !== 'paid') throw err(400, 'That order isn\u2019t waiting to be filled.');
+  if (o.pickup && o.pickup.pickedUpAt) throw err(400, 'This order was already picked up.');
+  o.cantFill = o.cantFill || {};
+  if (o.cantFill[id]) return { ok: true, already: true, charge: o.cantFill[id].cents / 100 };
+  const items = o.items || [], total = items.reduce((t, i) => t + Number(i.price || 0), 0) || 1;
+  const mine = items.find(i => i.id === id) || { price: it.price };
+  const bd = o.breakdown || {}, card = Math.round(Number(bd.cardProcessing || 0) * 100 * Number(mine.price || 0) / total);
+  const label = o.label && o.label.url && o.shipping ? Math.round(Number(o.shipping.amount || 0) * 100) : 0;
+  const cents = card + label;
+  o.cantFill[id] = { at: Date.now(), cents, card, label };
+  await env.ORDERS.put(key, JSON.stringify(o), { expirationTtl: 60 * 60 * 24 * 400 });
+  it.cantFill = Date.now(); await env.TABELLA.put(ik, JSON.stringify(it));
+  if (cents > 0) await addDebt(env, d, cents, { ref: o.ref, item: id, title: it.title, why: 'Sold online but no longer available' });
+  await sendEmail(env, { to: env.OPS_EMAIL || 'contact@tabellasuite.com', subject: (o.test ? '[Test] ' : '') + 'Refund needed: order ' + o.ref + ' (dealer no longer has it)',
+    text: d.name + ' says they no longer have "' + it.title + '" (' + id + ') from order ' + o.ref + '.\n\nRefund the shopper in the Stripe Dashboard (Payments > the payment > Refund). ' +
+      (cents > 0 ? '$' + (cents / 100).toFixed(2) + ' (card processing' + (label ? ' and the label' : '') + ') will come out of the dealer\u2019s next payout.' : 'Nothing is owed by the dealer.'),
+    html: '<p>' + esc(d.name) + ' says they no longer have <b>' + esc(it.title) + '</b> (' + id + ') from order ' + esc(o.ref) + '.</p><p>Refund the shopper in the Stripe Dashboard (Payments, the payment, Refund).</p><p>' +
+      (cents > 0 ? '$' + (cents / 100).toFixed(2) + ' (card processing' + (label ? ' and the label' : '') + ') will come out of the dealer\u2019s next payout.' : 'Nothing is owed by the dealer.') + '</p>' }).catch(() => null);
+  return { ok: true, charge: cents / 100 };
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+// Debts are kept per Stripe account (what payouts are sent to), so both online and in-store payouts can take them.
+function debtKey(d) { return 'debt:' + (d.stripeAccount || d.id); }
+async function addDebt(env, d, cents, line) {
+  const k = debtKey(d), r = JSON.parse(await env.TABELLA.get(k) || 'null') || { cents: 0, lines: [] };
+  r.cents += cents; r.lines = [Object.assign({ at: Date.now(), cents }, line)].concat(r.lines).slice(0, 50);
+  await env.TABELLA.put(k, JSON.stringify(r));
+}
+// Before a payout of `amount` cents to a Stripe account: how much to hold back for what the dealer owes.
+// `use` names this payout so a retried webhook doesn't take the debt twice.
+export async function takeDebt(env, acct, amount, use) {
+  if (!env.TABELLA || !acct || !(amount > 0)) return 0;
+  const uk = 'debtuse:' + use, prev = await env.TABELLA.get(uk);
+  if (prev != null) return Number(prev);
+  const k = 'debt:' + acct, r = JSON.parse(await env.TABELLA.get(k) || 'null');
+  const take = r && r.cents > 0 ? Math.min(r.cents, amount) : 0;
+  if (take > 0) { r.cents -= take; r.lines = [{ at: Date.now(), cents: -take, why: 'Taken from a payout', ref: use }].concat(r.lines || []).slice(0, 50); await env.TABELLA.put(k, JSON.stringify(r)); }
+  await env.TABELLA.put(uk, String(take), { expirationTtl: 60 * 60 * 24 * 30 });
+  return take;
+}
+export async function debtOf(env, d) { const r = JSON.parse(await env.TABELLA.get(debtKey(d)) || 'null'); return r ? { owed: r.cents / 100, lines: (r.lines || []).slice(0, 10).map(l => ({ at: l.at, amount: l.cents / 100, why: l.why, title: l.title || null, ref: l.ref || null })) } : { owed: 0, lines: [] }; }
 // Buy the shipping label for a paid order. Uses the rate the buyer paid for; if Shippo has expired it,
 // gets fresh rates for the same boxes and picks the same service (or the closest match, cheapest first).
 async function buyLabel(env, d, id, shippo) {
@@ -475,7 +528,7 @@ async function payoutStatus(env, d) {
   if (ready !== !!d.payoutsReady) { d.payoutsReady = ready; await env.TABELLA.put('dealer:' + d.id, JSON.stringify(d)); await refreshListings(env, d); }
   // Card sales from a mall register that waited for this dealer's bank are paid now.
   const waiting = ready ? await sendWaiting(env, d.id) : null;
-  return { ready, started: true, waiting };
+  return { ready, started: true, waiting, debt: await debtOf(env, d) };
 }
 
 // ---------- helpers ----------

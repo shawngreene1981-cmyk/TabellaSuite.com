@@ -98,15 +98,27 @@ async function login(env, b) {
   await env.TABELLA.put('bsess:' + tok, id, { expirationTtl: 60 * 60 * 24 * 90 });
   return { token: tok, buyer: pub(buyer) };
 }
+// Points expire after 12 months with no points activity (earning or using). Checked whenever the shopper's
+// record is read, so no daily job is needed. Old records without pointsAt count from their newest log entry.
+export const POINTS_IDLE_MS = 365 * 24 * 3600 * 1000;
+export async function expirePoints(env, b, now) {
+  if (!b || !(b.points > 0)) return b;
+  const last = b.pointsAt || ((b.pointsLog || [])[0] || {}).at || b.created || 0;
+  if ((now || Date.now()) - last < POINTS_IDLE_MS) return b;
+  b.pointsLog = [{ at: Date.now(), n: -b.points, why: 'Expired after 12 months with no points activity' }].concat(b.pointsLog || []).slice(0, 30);
+  b.points = 0; b.pointsAt = Date.now();
+  await env.TABELLA.put('buyer:' + b.id, JSON.stringify(b));
+  return b;
+}
 export async function buyerSession(env, request) {
   const t = (request.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '').trim();
   if (!/^[a-z0-9]{40}$/.test(t)) return null;
   const id = await env.TABELLA.get('bsess:' + t);
   if (!id || id[0] !== 'b') return null;
-  const buyer = JSON.parse(await env.TABELLA.get('buyer:' + id) || 'null');
+  const buyer = await expirePoints(env, JSON.parse(await env.TABELLA.get('buyer:' + id) || 'null'));
   return buyer ? { token: t, buyer } : null;
 }
-function pub(b) { return { email: b.email, saved: b.saved || [], points: b.points || 0, pointsLog: (b.pointsLog || []).slice(0, 10) }; }
+function pub(b) { return { email: b.email, saved: b.saved || [], points: b.points || 0, pointsExpire: b.points > 0 ? (b.pointsAt || ((b.pointsLog || [])[0] || {}).at || b.created || Date.now()) + POINTS_IDLE_MS : null, pointsLog: (b.pointsLog || []).slice(0, 10) }; }
 async function setSaved(env, buyer, b) {
   const id = String(b.id || '');
   if (!ITEM_ID.test(id)) throw err(400, 'That piece isn’t valid.');

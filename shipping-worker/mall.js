@@ -18,7 +18,7 @@
 // its commission, the card fees and the tax, less Stripe's in-person processing fee. Tabella keeps nothing from
 // in-store sales; malls pay Tabella by the booth.
 
-import { session as dealerSession, hashPw, rand, cleanEmail, clean, err, body, newSession, dealerItem, listing, payoutsOk, ITEM_ID, refreshListings, isDemo } from './app.js';
+import { session as dealerSession, hashPw, rand, cleanEmail, clean, err, body, newSession, dealerItem, listing, payoutsOk, ITEM_ID, refreshListings, isDemo, takeDebt } from './app.js';
 import { stripeApi, stripeMode, createRecipient, recipientLink, recipientReady } from './stripe.js';
 import { sendEmail, emailFrame } from './mail.js';
 import { handleBilling, mallPaused, boothFee } from './billing.js';
@@ -511,8 +511,12 @@ async function payOut(env, m, s) {
     const base = { share: amt, rent: take || undefined, amount: net };
     if (net <= 0) { s.payouts[did] = Object.assign(base, { status: 'sent', why: 'All of it went to booth rent' }); continue; }
     if (!s.charge || !d || !payoutsOk(env, d)) { s.payouts[did] = Object.assign(base, { status: 'waiting', why: 'Dealer hasn’t connected a bank for payouts' }); continue; }
+    // What the dealer owes Tabella (a piece they double-sold online) comes out next and stays with Tabella.
+    const owed = await takeDebt(env, d.stripeAccount, net, s.id + '-d-' + did), pay = net - owed;
+    if (owed) { base.owed = owed; base.amount = pay; }
+    if (pay <= 0) { s.payouts[did] = Object.assign(base, { status: 'sent', why: 'All of it went to what the dealer owed Tabella' }); continue; }
     try {
-      const t = await stripeApi(env, 'POST', '/transfers', { amount: String(net), currency: 'usd', destination: d.stripeAccount, transfer_group: 'mall_' + s.id,
+      const t = await stripeApi(env, 'POST', '/transfers', { amount: String(pay), currency: 'usd', destination: d.stripeAccount, transfer_group: 'mall_' + s.id,
         source_transaction: s.charge, 'metadata[role]': 'dealer', 'metadata[sale]': s.id }, s.id + '-d-' + did);
       s.payouts[did] = Object.assign(base, { status: 'sent', transfer: t.id });
     } catch (e) { s.payouts[did] = Object.assign(base, { status: 'waiting', why: String(e.message).slice(0, 160) }); }
