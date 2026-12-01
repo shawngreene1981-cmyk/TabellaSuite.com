@@ -11,6 +11,7 @@ h1,h2,h3{font-family:'Cormorant Garamond',Georgia,serif;font-weight:600;line-hei
 .skip{position:absolute;left:-9999px}.skip:focus{left:20px;top:10px;background:var(--card);padding:8px 12px;z-index:9}
 header.top{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px 0;flex-wrap:wrap}
 .logo{font-family:Cinzel,serif;font-weight:600;letter-spacing:.22em;font-size:1.1rem;text-decoration:none;color:var(--ink)}
+.logo{display:inline-flex;align-items:center;gap:10px}.logo .mk{width:34px;height:34px;flex:none;color:var(--ink)}.logo .mk path:nth-child(n+3):not(:last-child){stroke:var(--terra)}nav.main a.quick{color:var(--ink);border:1px solid var(--line);padding:4px 10px;border-radius:6px;font-weight:600}nav.main a.quick:hover,nav.main a.quick[aria-current]{border-color:var(--terra);color:var(--terra)}
 nav.main{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}
 nav.main a{font-size:.92rem;text-decoration:none;color:var(--muted);padding:6px 0}
 nav.main a:hover,nav.main a[aria-current]{color:var(--ink)}
