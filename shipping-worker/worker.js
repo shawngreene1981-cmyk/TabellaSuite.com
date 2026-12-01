@@ -14,6 +14,7 @@ import { handleOffers } from './offers.js';
 import { handleTrips, auth as adminAuth } from './trips.js';
 import { billingDaily, opsList, opsSetOff } from './billing.js';
 import { handleWaitlist } from './waitlist.js';
+import { goLive } from './golive.js';
 import { handleExpenses } from './expenses.js';
 import { handlePlaces } from './places.js';
 
@@ -75,6 +76,11 @@ export default {
         }
         return json({ store: name, items, cursor: l.list_complete ? null : l.cursor }, 200, cors);
       } catch (e) { return json({ error: e.message }, e.status || 500, cors); }
+    }
+
+    if (url.pathname === '/ops/golive' && request.method === 'POST') {
+      try { await adminAuth(request, env); const b = await request.json().catch(() => ({})); return json(await goLive(env, b.go === true), 200, cors); }
+      catch (e) { return json({ error: e.message }, e.status || 500, cors); }
     }
 
     const ex = await handleExpenses(request, env, url, json, cors);
