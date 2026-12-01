@@ -4,10 +4,10 @@ compatibility_date = "2026-11-01"
 
 [vars]
 ALLOWED_ORIGINS = "https://tabellasuite.com,https://www.tabellasuite.com"
-SHOW_TEST_PAGE = "true"
+SHOW_TEST_PAGE = "false"
 # Go-live switches (Claude flips these with Shawn): sales tax at checkout, and accepting a live Stripe key.
 TAX_ENABLED = "true"
-ALLOW_LIVE_PAYMENTS = "false"
+ALLOW_LIVE_PAYMENTS = "true"
 
 # Daily at 14:00 UTC (8 or 9 a.m. Central): sends malls' automatic monthly dealer statements on the day each mall picked.
 [triggers]
