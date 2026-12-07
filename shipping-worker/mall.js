@@ -353,6 +353,17 @@ async function startSale(env, m, b) {
   if (stripeMode(env) === 'live' && String(env.ALLOW_LIVE_PAYMENTS).toLowerCase() !== 'true') throw err(403, 'Tabella isn’t open for real card payments yet. Use cash, or wait for go-live.');
   const r = readerFor(env, m);
   if (!r) throw err(400, 'Set up your card reader first (Settings).');
+  // Attorney advice (Dec 7, 2026): Tabella never holds card money for someone without a bank. A card sale needs the
+  // mall's bank connected, and every Tabella dealer in the sale too (booths the mall pays itself are fine).
+  if (!mallPayoutsOk(env, m)) throw err(400, 'Connect the mall’s bank in Settings (Get paid) before taking cards. Cash works now.');
+  for (const did of [...new Set(s.items.map(i => i.dealer))]) {
+    const d = JSON.parse(await env.TABELLA.get('dealer:' + did) || 'null');
+    if (d && d.managed) continue;
+    if (!d || !payoutsOk(env, d)) {
+      const it = s.items.find(i => i.dealer === did);
+      throw err(400, 'Booth ' + it.booth + ' (' + it.dealerName + ') hasn’t connected a bank for payouts yet, so their pieces can’t go on a card. Take cash for them, or ring them up in a separate cash sale.');
+    }
+  }
   if (s.total < 50) throw err(400, 'Card sales need to be at least $0.50.');
   if (env.ORDERS) {
     const tagged = s.items.filter(it => !it.manual);

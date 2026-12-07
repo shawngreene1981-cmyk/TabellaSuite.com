@@ -102,14 +102,21 @@ export async function handleShop(request, env, url, json, cors, shippoFetch) {
       const taxItems = pick.items.map(i => Object.assign({}, i));
       if (disc) { const top = taxItems.reduce((a, c) => c.price > a.price ? c : a); top.price = Math.max(0, top.price - disc / 100); }
       const from = pickupMode ? to.addr : (pick.items[0].shipFrom || shipFrom(env));
-      let tax = null;
-      if (taxOn(env)) {
-        try { tax = await taxCalc(env, taxItems, ship, to.addr, from); }
-        catch (e) { return json({ error: 'We could not work out sales tax for that address. Check the address and try again.' }, 400, cors); }
-      }
       // A dealer in a Tabella mall: the mall gets 4% of the item price (out of the 9% commission).
       const malls = await Promise.all(pick.items.map(it => mallAccountFor(env, it.dealer).catch(() => undefined)));
-      const order = buildOrder({ items: pick.items.map((it, i) => ({ name: it.title + ' (' + it.id + ')', price: it.price, dealerAccount: it.account || dealerAccount(cat, it), mallAccount: malls[i] })), shipping: ship, taxCents: tax ? tax.cents : 0, discountCents: disc });
+      const orderItems = pick.items.map((it, i) => ({ name: it.title + ' (' + it.id + ')', price: it.price, dealerAccount: it.account || dealerAccount(cat, it), mallAccount: malls[i] }));
+      let tax = null;
+      if (taxOn(env)) {
+        try {
+          // The card processing charge is part of the taxable sale (attorney, Dec 7, 2026). It depends on the total,
+          // so: tax the goods and shipping, work out the charge, then tax again with the charge included.
+          tax = await taxCalc(env, taxItems, ship, to.addr, from);
+          const est = buildOrder({ items: orderItems, shipping: ship, taxCents: tax.cents, discountCents: disc });
+          if (!est.error) tax = await taxCalc(env, taxItems, ship, to.addr, from, Math.round(est.breakdown.cardProcessing * 100));
+        }
+        catch (e) { return json({ error: 'We could not work out sales tax for that address. Check the address and try again.' }, 400, cors); }
+      }
+      const order = buildOrder({ items: orderItems, shipping: ship, taxCents: tax ? tax.cents : 0, discountCents: disc });
       if (order.error) return json({ error: order.error }, 400, cors);
 
       // Hold each item so two people can't buy the same one-of-a-kind piece.
@@ -235,7 +242,7 @@ export async function shopAfterRefund(env, ref, charge, full, out) {
 // ---------- sales tax (Stripe Tax) ----------
 // Switched on with TAX_ENABLED = "true" (wrangler.toml) once Tabella is registered and the registration is added in Stripe.
 function taxOn(env) { return String(env.TAX_ENABLED).toLowerCase() === 'true'; }
-async function taxCalc(env, items, ship, to, from) {
+async function taxCalc(env, items, ship, to, from, feeCents) {
   const f = { currency: 'usd', 'customer_details[address_source]': 'shipping',
     'customer_details[address][line1]': to.street1, 'customer_details[address][line2]': to.street2, 'customer_details[address][city]': to.city,
     'customer_details[address][state]': to.state, 'customer_details[address][postal_code]': to.zip, 'customer_details[address][country]': 'US',
@@ -244,6 +251,8 @@ async function taxCalc(env, items, ship, to, from) {
     f['line_items[' + i + '][amount]'] = String(Math.round(it.price * 100)); f['line_items[' + i + '][reference]'] = it.id;
     f['line_items[' + i + '][tax_code]'] = 'txcd_99999999'; f['line_items[' + i + '][tax_behavior]'] = 'exclusive';
   });
+  if (feeCents > 0) { const n = items.length; f['line_items[' + n + '][amount]'] = String(feeCents); f['line_items[' + n + '][reference]'] = 'card-processing';
+    f['line_items[' + n + '][tax_code]'] = 'txcd_99999999'; f['line_items[' + n + '][tax_behavior]'] = 'exclusive'; }
   if (from && from.zip) Object.assign(f, { 'ship_from_details[address][line1]': from.street1, 'ship_from_details[address][city]': from.city,
     'ship_from_details[address][state]': from.state, 'ship_from_details[address][postal_code]': from.zip, 'ship_from_details[address][country]': 'US' });
   const c = await stripeApi(env, 'POST', '/tax/calculations', f);

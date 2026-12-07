@@ -543,7 +543,7 @@ export function rand(n, abc) { abc = abc || 'abcdefghijklmnopqrstuvwxyz012345678
 // Demo accounts (for showing Tabella to partners) use this address ending. They never appear in the public shop,
 // the booth finder or billing, and no email is sent to them.
 // The dealer agreement on tabellasuite.com/dealer-terms.html. Bump this when its wording changes; dealers agree again.
-export const DEALER_TERMS_VERSION = '2026-12-01';
+export const DEALER_TERMS_VERSION = '2026-12-07';
 export const DEMO_DOMAIN = '@demo.tabellasuite.com';
 export function isDemo(email) { return String(email || '').toLowerCase().endsWith(DEMO_DOMAIN); }
 export function cleanEmail(e) { e = String(e || '').trim().toLowerCase(); return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120 ? e : ''; }
